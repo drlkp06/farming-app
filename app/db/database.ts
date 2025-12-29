@@ -1,5 +1,37 @@
 import * as SQLite from "expo-sqlite";
+let db: SQLite.SQLiteDatabase | null = null;
+let initialized = false;
 
+export async function deleteHarvestEntry(id: number) {
+  const db = await getDB();
+
+  const result = await db.runAsync(
+    "DELETE FROM harvest WHERE id = ?",
+    [id]
+  );
+
+  console.log("Rows deleted:", result.changes);
+}
+export async function getAllHarvestEntries() {
+  const db = await getDB();
+
+  const rows = await db.getAllAsync(
+    `SELECT * FROM harvest ORDER BY createdAt DESC`
+  );
+
+  return rows;
+}
+
+export async function getDB() {
+  if (!db) {
+    db = await SQLite.openDatabaseAsync("farming.db");
+  }
+  if (!initialized) {
+    await initDB( );
+    initialized = true;
+  }
+  return db;
+}
 export const dbPromise = SQLite.openDatabaseAsync("farming.db");
 
 export async function seedDefaultFarms() {
@@ -25,6 +57,19 @@ export async function initDB() {
   const db = await dbPromise;
 
   await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      farmId INTEGER,
+      cropId INTEGER,
+      type TEXT,
+      quantity REAL,
+      rate REAL,
+      value REAL,
+      note TEXT,
+      date TEXT,
+      entryDate TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS farms (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -47,19 +92,22 @@ export async function initDB() {
       farmId INTEGER,
       cropId INTEGER
     );
-        CREATE TABLE IF NOT EXISTS entries (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      farmId INTEGER NOT NULL,
-      cropId INTEGER NOT NULL,
-      type TEXT NOT NULL,
-      value REAL,
-      note TEXT,
-      date TEXT NOT NULL
-    );
-
+    CREATE TABLE IF NOT EXISTS harvest (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    farmName TEXT,
+    cropName TEXT,
+    date TEXT,
+    bags INTEGER,
+    loose REAL,
+    finalWeight REAL,
+    rate REAL,
+    amount REAL,
+    note TEXT,
+    createdAt TEXT
+  );
   `);
-  
 }
+
 
 export async function seedDefaultCrops() {
   const db = await dbPromise;
@@ -84,4 +132,35 @@ export async function seedDefaultCrops() {
       ["Brinjal", "BR", "Kg", 1]
     );
   }
+}
+export async function insertHarvestEntry(entry:{
+  farmName: string;
+  cropName: string;
+  date: string;
+  bags: number;
+  loose: number;
+  finalWeight: number;
+  rate: number;
+  amount: number;
+  note?: string;
+}) {
+  const db = await getDB();
+
+  await db.runAsync(
+    `INSERT INTO harvest
+    (farmName, cropName, date, bags, loose, finalWeight, rate, amount, note, createdAt)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      entry.farmName,
+      entry.cropName,
+      entry.date,
+      entry.bags,
+      entry.loose,
+      entry.finalWeight,
+      entry.rate,
+      entry.amount,
+      entry.note ?? "",
+      new Date().toISOString(),
+    ]
+  );
 }
